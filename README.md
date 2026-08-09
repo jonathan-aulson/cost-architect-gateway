@@ -57,10 +57,22 @@ See `worker/README.md` (wrangler config) and `worker/.dev.vars.example`
   `total_tokens_used` per user, no input/output/cache split, no per-run
   granularity) — used only as a rough volume/sanity-check signal, kept in
   its own clearly-labeled CSV rather than blended with fine-grained data.
-- **Application Insights schema is a placeholder** — `worker/src/appinsights.ts`'s
-  KQL query and `worker/src/normalize.ts`'s field mapping assume a
-  `customEvents` shape that must be confirmed against your team's actual
-  dashboard instrumentation.
+- **Application Insights schema is now confirmed (not a placeholder)** —
+  Copilot Chat's OTel instrumentation exports GenAI spans into the
+  `dependencies` table (not `customEvents`), with per-call token fields
+  under OTel GenAI semantic-convention keys in `customDimensions`
+  (`gen_ai.usage.input_tokens`, `gen_ai.usage.cache_read.input_tokens`,
+  etc). `worker/src/appinsights.ts`'s `DEFAULT_KQL_QUERY` and
+  `worker/src/normalize.ts`'s `normalizeAppInsightsRows` implement this
+  mapping, including the input-token-includes-cache correction and this
+  repo's `[TRACE_META]` text-embedded correlation tag (regex-extracted via
+  `extractTraceMeta`, since it's not a queryable property). **Not yet
+  verified against live rows** — the actual Application Insights resource
+  (App ID + API key) wasn't reachable during discovery; confirm exporter
+  version/table name against the real resource before relying on this in
+  production. Known permanent gaps in this schema: retries aren't tracked
+  at all, and tool-call count is only exposed as a per-tool-name counter
+  rather than one per-run total.
 - **No auth/anti-abuse implemented yet beyond an optional Turnstile check**
   — recommended before going live on a public free-tier URL, since each
   submission consumes real Accelerator persona quota.

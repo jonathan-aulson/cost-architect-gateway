@@ -50,28 +50,75 @@ export function normalizeCopilotRecords(records: CopilotDailyUserRecord[]): Tele
 }
 
 /**
- * Maps Application Insights customEvents rows into the standard schema.
- * PLACEHOLDER field names below (event.<field>) — replace once you've
- * confirmed your dashboard's real customDimensions keys (see the discovery
- * prompt run against the dashboard project).
+ * Extracts this repo's home-grown correlation convention out of raw chat
+ * message text: a literal `[TRACE_META] work_item_id=<id> project=<slug>
+ * agent=<name> run_attempt=<n>` marker (and a related `[TRACE_US]
+ * user_story_work_item_id=<id>` marker), only present because the source
+ * project's OTel instrumentation runs with captureContent enabled. This is
+ * NOT a queryable Application Insights property — it has to be regexed out
+ * of the captured text on our side.
+ */
+export function extractTraceMeta(rawText: string | null | undefined): {
+  workItemId: string | null;
+  project: string | null;
+  agent: string | null;
+  runAttempt: number | null;
+} {
+  if (!rawText) return { workItemId: null, project: null, agent: null, runAttempt: null };
+  const match = rawText.match(
+    /\[TRACE_META\]\s*work_item_id=(\S+)\s*project=(\S+)\s*agent=(\S+)\s*run_attempt=(\S+)/
+  );
+  if (!match) return { workItemId: null, project: null, agent: null, runAttempt: null };
+  return {
+    workItemId: match[1],
+    project: match[2],
+    agent: match[3],
+    runAttempt: Number(match[4]) || null,
+  };
+}
+
+/**
+ * Maps Application Insights `dependencies` rows (Copilot Chat OTel GenAI
+ * spans) into the standard telemetry schema. Field names here reflect the
+ * OTel GenAI semantic conventions confirmed against the source project's
+ * instrumentation (see appinsights.ts's DEFAULT_KQL_QUERY comment) — NOT
+ * customEvents / customDimensions guesses.
+ *
+ * Known gaps, left null rather than guessed:
+ *   - retry_of: retries are not tracked anywhere in this schema.
+ *   - tool_calls_count: only exposed as a per-tool-name counter/metric
+ *     (copilot_chat.tool.call.count), not a single per-run total — wire
+ *     this up separately once you decide how to fold multiple tool-name
+ *     counters into one number.
+ *   - archetype: derived from the [TRACE_META] project= tag when present;
+ *     null otherwise (do not fabricate a value).
  */
 export function normalizeAppInsightsRows(rows: Array<Record<string, unknown>>): TelemetryRow[] {
   return rows.map((row) => {
-    const dims = (row.customDimensions ?? row) as Record<string, unknown>;
-    const num = (v: unknown): number | null => (v === undefined || v === null ? null : Number(v));
+    const num = (v: unknown): number | null => (v === undefined || v === null || v === "" ? null : Number(v));
+    const trace = extractTraceMeta(row.rawMessageText as string | undefined);
+
+    const inputTokens = num(row.inputTokens);
+    const cacheRead = num(row.cacheRead);
+    const cacheWrite = num(row.cacheWrite);
+    // OTel GenAI convention: gen_ai.usage.input_tokens INCLUDES cache
+    // tokens, so "fresh" uncached input = input - cache_read - cache_write.
+    const inputUncached =
+      inputTokens !== null ? inputTokens - (cacheRead ?? 0) - (cacheWrite ?? 0) : null;
+
     return {
-      run_id: String(dims.run_id ?? dims.sessionId ?? crypto.randomUUID()),
-      parent_run_id: dims.parent_run_id ? String(dims.parent_run_id) : null,
-      archetype: dims.archetype ? String(dims.archetype) : null,
-      model_id: dims.model_id ? String(dims.model_id) : null,
-      turn_index: num(dims.turn_index),
-      retry_of: num(dims.retry_of),
-      input_uncached: num(dims.input_uncached),
-      cache_write: num(dims.cache_write),
-      cache_read: num(dims.cache_read),
-      output: num(dims.output),
-      reasoning: num(dims.reasoning),
-      tool_calls_count: num(dims.tool_calls_count),
+      run_id: String(row.convId ?? row.operation_Id ?? crypto.randomUUID()),
+      parent_run_id: row.operation_ParentId ? String(row.operation_ParentId) : null,
+      archetype: trace.project,
+      model_id: row.model ? String(row.model) : null,
+      turn_index: null, // only a running session total is exposed, not a per-call sequential index
+      retry_of: null, // not tracked in this schema
+      input_uncached: inputUncached,
+      cache_write: cacheWrite,
+      cache_read: cacheRead,
+      output: num(row.outputTokens),
+      reasoning: num(row.reasoningTokens),
+      tool_calls_count: null, // see function doc — only a per-tool-name counter is exposed
       timestamp: String(row.timestamp ?? new Date().toISOString()),
     };
   });

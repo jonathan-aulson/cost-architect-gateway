@@ -1,10 +1,20 @@
 // Application Insights Query REST API client.
 //
-// IMPORTANT: the exact set of fields available depends entirely on your
-// team's own customEvents instrumentation. Update `DEFAULT_KQL_QUERY` (and
-// the mapping in normalize.ts) once you've confirmed the real schema — see
-// the discovery prompt used to inspect the dashboard project.
-
+// Confirmed schema (via a discovery pass against the dashboard project's
+// Copilot Chat OTel instrumentation — NOT customEvents as originally
+// assumed): GenAI chat spans are exported by the OTel-to-Azure-Monitor
+// exporter into `dependencies` (and sometimes `traces`), with per-call
+// data in `customDimensions` using OpenTelemetry GenAI semantic-convention
+// keys (gen_ai.usage.input_tokens, gen_ai.usage.cache_read.input_tokens,
+// etc). There is no discrete "archetype"/"project" property — this repo's
+// convention embeds a `[TRACE_META] work_item_id=... project=...
+// agent=... run_attempt=...` marker literally inside the captured chat
+// message text (only present because captureContent is enabled), which
+// must be regex-extracted client-side (see extractTraceMeta in
+// normalize.ts). Confirm the exact table name/exporter version against
+// your specific resource before relying on this in production — it was
+// not verified against live rows (the resource wasn't reachable during
+// discovery).
 export interface AppInsightsQueryResult {
   tables: Array<{
     name: string;
@@ -13,13 +23,23 @@ export interface AppInsightsQueryResult {
   }>;
 }
 
-// Placeholder query — replace `customEvents` filters/columns with your
-// dashboard's real event name(s) and property names once confirmed.
 export const DEFAULT_KQL_QUERY = `
-customEvents
+dependencies
 | where timestamp > ago(1d)
-| where name == "ai_token_usage"
-| project timestamp, customDimensions
+| where name == "chat" or customDimensions has "gen_ai.operation.name"
+| extend model = tostring(coalesce(customDimensions["gen_ai.response.model"], customDimensions["gen_ai.request.model"])),
+         inputTokens = toint(customDimensions["gen_ai.usage.input_tokens"]),
+         outputTokens = toint(customDimensions["gen_ai.usage.output_tokens"]),
+         cacheRead = toint(customDimensions["gen_ai.usage.cache_read.input_tokens"]),
+         cacheWrite = toint(customDimensions["gen_ai.usage.cache_creation.input_tokens"]),
+         reasoningTokens = toint(coalesce(customDimensions["gen_ai.usage.reasoning.output_tokens"], customDimensions["gen_ai.usage.reasoning_tokens"])),
+         convId = tostring(customDimensions["gen_ai.conversation.id"]),
+         // [TRACE_META]/[TRACE_US] markers live inside the captured message
+         // text, not a structured attribute — pulled through as raw text for
+         // regex extraction in normalize.ts.
+         rawMessageText = tostring(customDimensions["gen_ai.output.messages"])
+| project timestamp, operation_Id, operation_ParentId, convId, model, inputTokens, outputTokens, cacheRead, cacheWrite, reasoningTokens, rawMessageText
+| order by timestamp desc
 `;
 
 export async function queryAppInsights(
