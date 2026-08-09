@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cost Architect — Token Estimate</title>
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Turnstile is optional: only loads/renders if window.TURNSTILE_SITE_KEY is set in config.js -->
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+</head>
+<body>
+  <header>
+    <h1>Cost Architect</h1>
+    <p>Get a Monte Carlo token &amp; cost estimate, reviewed by the Calibration Judge.</p>
+  </header>
+
+  <main>
+    <form id="estimate-form" class="card">
+      <h2>Describe the workload</h2>
+
+      <label for="description">What is this AI-assisted workflow? (be specific: language/repo size, tools used, typical task)</label>
+      <textarea id="description" name="description" required placeholder="e.g. Agentic coding assistant refactoring a large TypeScript monorepo, using file search + test-run tools, ~15 turns per task"></textarea>
+
+      <label for="harness">Harness / tool</label>
+      <select id="harness" name="harness">
+        <option value="accelerator">AI Accelerator</option>
+        <option value="claude-code">Claude Code</option>
+        <option value="copilot-cli">GitHub Copilot CLI</option>
+        <option value="vscode">VS Code AI plugin</option>
+      </select>
+
+      <label for="scope">Estimate scope</label>
+      <select id="scope" name="scope">
+        <option value="task">Single task</option>
+        <option value="project">Project</option>
+        <option value="org" selected>Org / team</option>
+      </select>
+
+      <h2 style="margin-top: 24px;">Volume assumptions</h2>
+      <div class="grid-3">
+        <div>
+          <label for="runsPerDay">Runs per day</label>
+          <input type="number" id="runsPerDay" name="runsPerDay" min="0" value="5" />
+        </div>
+        <div>
+          <label for="activeUsers">Active users</label>
+          <input type="number" id="activeUsers" name="activeUsers" min="0" value="3" />
+        </div>
+        <div>
+          <label for="workingDays">Working days</label>
+          <input type="number" id="workingDays" name="workingDays" min="0" value="20" />
+        </div>
+      </div>
+
+      <label for="presumedModel">Presumed model (optional — leave blank to let Cost Architect assume)</label>
+      <input type="text" id="presumedModel" name="presumedModel" placeholder="e.g. claude-sonnet-4" />
+
+      <div id="turnstile-widget" class="cf-turnstile"></div>
+
+      <button type="submit" class="primary" id="submit-btn">Get estimate</button>
+
+      <div class="status" id="status">
+        <div class="spinner"></div>
+        <span id="status-text">Sending to Cost Architect…</span>
+      </div>
+
+      <div class="error-box" id="error-box"></div>
+    </form>
+
+    <section id="report" class="card">
+      <h2>Estimate report</h2>
+      <div id="gate-banner" class="gate-banner"></div>
+
+      <h3>Token percentiles</h3>
+      <table class="percentiles" id="percentiles-table">
+        <thead>
+          <tr><th>Token class</th><th>P50</th><th>P80</th><th>P95</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+
+      <h3>Assumptions</h3>
+      <ul class="assumptions-list" id="assumptions-list"></ul>
+
+      <h3>Judge notes</h3>
+      <p id="judge-notes" style="color: var(--muted);"></p>
+
+      <div class="raw-toggle" id="raw-toggle">▸ Show raw response JSON</div>
+      <pre class="raw-json" id="raw-json"></pre>
+    </section>
+  </main>
+
+  <footer>
+    Cost Architect · estimates are probabilistic (Monte Carlo), not guarantees.
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

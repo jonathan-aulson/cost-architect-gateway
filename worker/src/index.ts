@@ -1,0 +1,96 @@
+import { getAgentByName } from "agents";
+import type { Env, EstimateFormInput } from "./types";
+import { EstimateSession } from "./estimate-session";
+import { runHarvest } from "./harvester";
+
+export { EstimateSession };
+
+function corsHeaders(env: Env): HeadersInit {
+  return {
+    "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN,
+    "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+  };
+}
+
+async function verifyTurnstile(token: string | undefined, secret: string | undefined): Promise<boolean> {
+  if (!secret) return true; // Turnstile not configured — allow (dev/local).
+  if (!token) return false;
+  const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ secret, response: token }),
+  });
+  const json = (await res.json()) as { success: boolean };
+  return json.success;
+}
+
+export default {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(req.url);
+
+    if (req.method === "OPTIONS") {
+      return new Response(null, { headers: corsHeaders(env) });
+    }
+
+    if (url.pathname === "/api/estimate" && req.method === "POST") {
+      let formInput: EstimateFormInput;
+      try {
+        formInput = await req.json();
+      } catch {
+        return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json", ...corsHeaders(env) },
+        });
+      }
+
+      const okHuman = await verifyTurnstile(formInput.turnstileToken, env.TURNSTILE_SECRET_KEY);
+      if (!okHuman) {
+        return new Response(JSON.stringify({ error: "Turnstile verification failed" }), {
+          status: 403,
+          headers: { "Content-Type": "application/json", ...corsHeaders(env) },
+        });
+      }
+
+      // A fresh Durable Object instance per submission — its own transcript,
+      // its own two-hop A2A conversation. The DO's name IS the estimate id.
+      const estimateId = crypto.randomUUID();
+      const session = await getAgentByName(env.ESTIMATE_SESSION, estimateId);
+
+      try {
+        const report = await session.submit(formInput, estimateId);
+        return new Response(JSON.stringify(report), {
+          headers: { "Content-Type": "application/json", ...corsHeaders(env) },
+        });
+      } catch (err: any) {
+        return new Response(JSON.stringify({ error: String(err?.message ?? err) }), {
+          status: 502,
+          headers: { "Content-Type": "application/json", ...corsHeaders(env) },
+        });
+      }
+    }
+
+    if (url.pathname.startsWith("/api/estimate/") && req.method === "GET") {
+      const estimateId = url.pathname.split("/").pop()!;
+      const session = await getAgentByName(env.ESTIMATE_SESSION, estimateId);
+      const transcript = await session.getTranscript();
+      return new Response(JSON.stringify(transcript), {
+        headers: { "Content-Type": "application/json", ...corsHeaders(env) },
+      });
+    }
+
+    if (url.pathname === "/api/harvest" && req.method === "POST") {
+      // Manual trigger for testing the harvester without waiting for cron.
+      const result = await runHarvest(env);
+      return new Response(JSON.stringify(result), {
+        headers: { "Content-Type": "application/json", ...corsHeaders(env) },
+      });
+    }
+
+    return new Response("Not found", { status: 404, headers: corsHeaders(env) });
+  },
+
+  async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(runHarvest(env));
+  },
+};

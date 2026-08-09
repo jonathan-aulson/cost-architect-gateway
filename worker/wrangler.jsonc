@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cost-architect-gateway",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // EstimateSession is a Durable Object (via the Agents SDK) — one instance
+  // per submitted estimate, holding the two-hop A2A conversation + transcript.
+  "durable_objects": {
+    "bindings": [
+      { "name": "ESTIMATE_SESSION", "class_name": "EstimateSession" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["EstimateSession"] }
+  ],
+
+  // Nightly telemetry harvest, ahead of the existing 07:00 UTC nightly-refit.yml
+  // GitHub Action in the cost-architect repo so fresh CSVs are already committed
+  // by the time refit.py runs.
+  "triggers": {
+    "crons": ["0 5 * * *"]
+  },
+
+  // Non-secret configuration. Actual credentials are set with:
+  //   wrangler secret put <NAME>
+  // (see .dev.vars.example for the full list and local-dev equivalents).
+  "vars": {
+    "GITHUB_ORG": "your-org-slug",
+    "GITHUB_TELEMETRY_REPO": "your-github-username/cost-architect",
+    "GITHUB_TELEMETRY_BRANCH": "main",
+    "ALLOWED_ORIGIN": "https://cost-architect-ui.pages.dev"
+  }
+}

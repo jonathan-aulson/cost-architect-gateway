@@ -1,0 +1,29 @@
+# Secrets for local dev (wrangler dev reads this file).
+# In production, set every one of these with:  wrangler secret put <NAME>
+# Never commit a real .dev.vars file — it's gitignored.
+
+# --- A2A endpoints for the two Accelerator personas ---
+# Base URL where each persona's A2A agent card is published, e.g.
+# https://<accelerator-host>/personas/<persona-id>  (the client fetches
+# {COST_ARCHITECT_AGENT_BASE_URL}/.well-known/agent.json to discover the
+# actual message endpoint). Confirm the exact convention in your environment.
+COST_ARCHITECT_AGENT_BASE_URL=https://accelerator.example.com/personas/cost-architect
+COST_ARCHITECT_AGENT_TOKEN=replace-me
+
+CALIBRATION_JUDGE_AGENT_BASE_URL=https://accelerator.example.com/personas/calibration-judge
+CALIBRATION_JUDGE_AGENT_TOKEN=replace-me
+
+# --- GitHub Copilot org metrics harvest ---
+# PAT or GitHub App installation token with read:org + "Copilot metrics: read".
+GITHUB_COPILOT_TOKEN=replace-me
+
+# --- GitHub commit access (writes normalized CSVs into cost-architect/telemetry/) ---
+# Fine-grained PAT scoped to ONLY the cost-architect repo, Contents: Read & Write.
+GITHUB_REPO_TOKEN=replace-me
+
+# --- Application Insights query access ---
+APPINSIGHTS_APP_ID=replace-me
+APPINSIGHTS_API_KEY=replace-me
+
+# --- Optional: Turnstile secret to gate public form submissions ---
+TURNSTILE_SECRET_KEY=replace-me

@@ -1,0 +1,20 @@
+{
+  "name": "cost-architect-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "cf-typegen": "wrangler types",
+    "tail": "wrangler tail"
+  },
+  "dependencies": {
+    "agents": "^0.20.1"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "wrangler": "^4.120.0",
+    "@cloudflare/workers-types": "^5.20260809.1"
+  }
+}
