@@ -68,33 +68,70 @@
     // --- Percentiles table ---
     // Defensive: the Cost Architect's response shape is not fully locked
     // down yet, so we probe a couple of likely paths before giving up.
-    percentilesBody.innerHTML = "";
-    const rollup =
-      report.costArchitectResponse?.rollup?.org ||
-      report.costArchitectResponse?.org ||
-      report.costArchitectResponse?.percentiles ||
-      null;
+    // `rollup.by_model.<model>.percentiles` is the shape engine/simulate.py
+    // (the one concrete, controlled artifact in this system) actually
+    // returns -- the org/percentiles guesses below are kept as fallbacks in
+    // case a persona wraps or reshapes the engine's raw output before
+    // returning it, but the known-correct shape is checked first.
+    while (percentilesBody.firstChild) percentilesBody.removeChild(percentilesBody.firstChild);
 
-    if (rollup && typeof rollup === "object") {
-      for (const [tokenClass, stats] of Object.entries(rollup)) {
-        if (!stats || typeof stats !== "object") continue;
-        const p50 = stats.p50 ?? stats.P50;
-        const p80 = stats.p80 ?? stats.P80;
-        const p95 = stats.p95 ?? stats.P95;
-        if (p50 === undefined && p80 === undefined && p95 === undefined) continue;
-        const row = document.createElement("tr");
-        row.innerHTML = `<td>${tokenClass}</td><td>${fmtNum(p50)}</td><td>${fmtNum(p80)}</td><td>${fmtNum(p95)}</td>`;
-        percentilesBody.appendChild(row);
+    const byModel = report.costArchitectResponse?.rollup?.by_model;
+    const rows = [];
+    if (byModel && typeof byModel === "object") {
+      const modelIds = Object.keys(byModel);
+      for (const modelId of modelIds) {
+        const percentiles = byModel[modelId]?.percentiles;
+        if (!percentiles || typeof percentiles !== "object") continue;
+        for (const [tokenClass, stats] of Object.entries(percentiles)) {
+          if (!stats || typeof stats !== "object") continue;
+          const label = modelIds.length > 1 ? `${tokenClass} (${modelId})` : tokenClass;
+          rows.push([label, stats.p50 ?? stats.P50, stats.p80 ?? stats.P80, stats.p95 ?? stats.P95]);
+        }
       }
+    }
+
+    if (!rows.length) {
+      const rollup =
+        report.costArchitectResponse?.rollup?.org ||
+        report.costArchitectResponse?.org ||
+        report.costArchitectResponse?.percentiles ||
+        null;
+      if (rollup && typeof rollup === "object") {
+        for (const [tokenClass, stats] of Object.entries(rollup)) {
+          if (!stats || typeof stats !== "object") continue;
+          rows.push([tokenClass, stats.p50 ?? stats.P50, stats.p80 ?? stats.P80, stats.p95 ?? stats.P95]);
+        }
+      }
+    }
+
+    for (const [label, p50, p80, p95] of rows) {
+      if (p50 === undefined && p80 === undefined && p95 === undefined) continue;
+      const row = document.createElement("tr");
+      // Built with textContent, not innerHTML: tokenClass/model labels come
+      // straight from an externally-controlled A2A response, so string-
+      // interpolating them into innerHTML would be a client-side XSS risk
+      // if an upstream agent response were ever compromised or malformed.
+      const cells = [label, fmtNum(p50), fmtNum(p80), fmtNum(p95)];
+      for (const cellText of cells) {
+        const td = document.createElement("td");
+        td.textContent = cellText;
+        row.appendChild(td);
+      }
+      percentilesBody.appendChild(row);
     }
     if (!percentilesBody.children.length) {
       const row = document.createElement("tr");
-      row.innerHTML = `<td colspan="4" style="color: var(--muted); text-align:center;">No structured percentile data found — see raw JSON below.</td>`;
+      const td = document.createElement("td");
+      td.colSpan = 4;
+      td.style.color = "var(--muted)";
+      td.style.textAlign = "center";
+      td.textContent = "No structured percentile data found — see raw JSON below.";
+      row.appendChild(td);
       percentilesBody.appendChild(row);
     }
 
     // --- Assumptions ---
-    assumptionsList.innerHTML = "";
+    while (assumptionsList.firstChild) assumptionsList.removeChild(assumptionsList.firstChild);
     const assumptions = report.costArchitectResponse?.assumptions || [];
     if (Array.isArray(assumptions) && assumptions.length) {
       assumptions.forEach((a) => {

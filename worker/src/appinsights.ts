@@ -39,7 +39,14 @@ dependencies
          // regex extraction in normalize.ts.
          rawMessageText = tostring(customDimensions["gen_ai.output.messages"])
 | project timestamp, operation_Id, operation_ParentId, convId, model, inputTokens, outputTokens, cacheRead, cacheWrite, reasoningTokens, rawMessageText
-| order by timestamp desc
+// Ascending order matters: normalize.ts derives each row's turn_index from
+// its position within a conversation group, so refit.py's per-run feature
+// derivation (first_turn_input, marginal tool_result_size, etc., all of
+// which assume turn_index==0 is the true first call) can only be correct
+// if rows arrive oldest-first. A descending order silently made the newest
+// call look like "turn 1" once turn_index reached refit.py as null and its
+// stable sort preserved this query's row order.
+| order by timestamp asc
 `;
 
 export async function queryAppInsights(

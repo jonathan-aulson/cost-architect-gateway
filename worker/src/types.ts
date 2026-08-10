@@ -19,6 +19,11 @@ export interface Env {
   APPINSIGHTS_APP_ID: string;
   APPINSIGHTS_API_KEY: string;
   TURNSTILE_SECRET_KEY?: string;
+  // Shared secret required on the header `X-Harvest-Admin-Token` for the
+  // manual /api/harvest trigger. Optional only so local dev without the
+  // secret configured doesn't hard-fail; treat it as required in any
+  // deployed environment.
+  HARVEST_ADMIN_TOKEN?: string;
 }
 
 /** Shape of the form the Pages UI submits. */

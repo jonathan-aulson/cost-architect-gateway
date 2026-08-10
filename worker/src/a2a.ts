@@ -16,7 +16,15 @@ interface AgentCard {
 }
 
 async function getAgentCard(baseUrl: string, token: string): Promise<AgentCard> {
-  const cardUrl = new URL("/.well-known/agent.json", baseUrl).toString();
+  // A leading-slash relative URL (new URL("/x", base)) replaces the ENTIRE
+  // path of `base` per WHATWG URL semantics -- if baseUrl includes its own
+  // path segment (e.g. https://accel.example.com/personas/cost-architect,
+  // per .dev.vars.example), that segment would be silently discarded and
+  // the request would go to https://accel.example.com/.well-known/agent.json
+  // instead. Append to the existing path (normalizing slashes) so any base
+  // path is preserved.
+  const normalizedBase = baseUrl.endsWith("/") ? baseUrl.slice(0, -1) : baseUrl;
+  const cardUrl = `${normalizedBase}/.well-known/agent.json`;
   const res = await fetch(cardUrl, {
     headers: { Authorization: `Bearer ${token}` },
   });

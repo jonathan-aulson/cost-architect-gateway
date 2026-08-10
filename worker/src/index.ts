@@ -71,6 +71,12 @@ export default {
     }
 
     if (url.pathname.startsWith("/api/estimate/") && req.method === "GET") {
+      // No auth check by design: estimateId is an unguessable
+      // crypto.randomUUID() and this endpoint is meant to work like a
+      // shareable report link (possession of the id implies authorization),
+      // not a general-purpose transcript index -- there is no way to
+      // enumerate or list ids. If transcripts ever contain data more
+      // sensitive than a token-usage estimate, revisit this assumption.
       const estimateId = url.pathname.split("/").pop()!;
       const session = await getAgentByName(env.ESTIMATE_SESSION, estimateId);
       const transcript = await session.getTranscript();
@@ -81,6 +87,16 @@ export default {
 
     if (url.pathname === "/api/harvest" && req.method === "POST") {
       // Manual trigger for testing the harvester without waiting for cron.
+      // Unauthenticated, this endpoint would let anyone repeatedly trigger
+      // an App Insights query + GitHub commit round-trip -- both rate-
+      // limited/costly operations -- so require a shared-secret header.
+      // Configure with: wrangler secret put HARVEST_ADMIN_TOKEN
+      if (!env.HARVEST_ADMIN_TOKEN || req.headers.get("X-Harvest-Admin-Token") !== env.HARVEST_ADMIN_TOKEN) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json", ...corsHeaders(env) },
+        });
+      }
       const result = await runHarvest(env);
       return new Response(JSON.stringify(result), {
         headers: { "Content-Type": "application/json", ...corsHeaders(env) },

@@ -27,3 +27,9 @@ APPINSIGHTS_API_KEY=replace-me
 
 # --- Optional: Turnstile secret to gate public form submissions ---
 TURNSTILE_SECRET_KEY=replace-me
+
+# --- Shared secret required to call POST /api/harvest manually ---
+# Without this set, the endpoint returns 401 for every request. Generate a
+# random value (e.g. `openssl rand -hex 32`) and pass it back as the
+# X-Harvest-Admin-Token header when triggering the harvester by hand.
+HARVEST_ADMIN_TOKEN=replace-me

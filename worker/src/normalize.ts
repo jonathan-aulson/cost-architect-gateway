@@ -94,6 +94,17 @@ export function extractTraceMeta(rawText: string | null | undefined): {
  *     null otherwise (do not fabricate a value).
  */
 export function normalizeAppInsightsRows(rows: Array<Record<string, unknown>>): TelemetryRow[] {
+  // Rows are expected in ascending-timestamp order (see appinsights.ts's
+  // DEFAULT_KQL_QUERY, which now orders `asc` for exactly this reason).
+  // turn_index is derived here as a running per-conversation counter rather
+  // than left null: refit.py's derive_run_features() sorts each run by
+  // turn_index to find the true first turn and the marginal tool_result
+  // between consecutive turns, and a stable sort over all-null keys
+  // silently preserves row order instead -- which only happens to be
+  // correct if callers guarantee ascending arrival order AND never re-sort
+  // in between. Assigning an explicit index removes that hidden dependency.
+  const turnCounters = new Map<string, number>();
+
   return rows.map((row) => {
     const num = (v: unknown): number | null => (v === undefined || v === null || v === "" ? null : Number(v));
     const trace = extractTraceMeta(row.rawMessageText as string | undefined);
@@ -103,15 +114,24 @@ export function normalizeAppInsightsRows(rows: Array<Record<string, unknown>>): 
     const cacheWrite = num(row.cacheWrite);
     // OTel GenAI convention: gen_ai.usage.input_tokens INCLUDES cache
     // tokens, so "fresh" uncached input = input - cache_read - cache_write.
+    // Clamp at 0: vendor cache-token reporting can be inconsistent (e.g. a
+    // cache_read/cache_write value larger than the reported input_tokens
+    // for that same span), and a negative "uncached tokens" value would
+    // silently corrupt refit.py's lognormal fit rather than ever being a
+    // legitimate observation.
     const inputUncached =
-      inputTokens !== null ? inputTokens - (cacheRead ?? 0) - (cacheWrite ?? 0) : null;
+      inputTokens !== null ? Math.max(inputTokens - (cacheRead ?? 0) - (cacheWrite ?? 0), 0) : null;
+
+    const runId = String(row.convId ?? row.operation_Id ?? crypto.randomUUID());
+    const turnIndex = turnCounters.get(runId) ?? 0;
+    turnCounters.set(runId, turnIndex + 1);
 
     return {
-      run_id: String(row.convId ?? row.operation_Id ?? crypto.randomUUID()),
+      run_id: runId,
       parent_run_id: row.operation_ParentId ? String(row.operation_ParentId) : null,
       archetype: trace.project,
       model_id: row.model ? String(row.model) : null,
-      turn_index: null, // only a running session total is exposed, not a per-call sequential index
+      turn_index: turnIndex,
       retry_of: null, // not tracked in this schema
       input_uncached: inputUncached,
       cache_write: cacheWrite,
