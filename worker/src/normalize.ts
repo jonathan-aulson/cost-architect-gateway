@@ -107,6 +107,10 @@ export function normalizeAppInsightsRows(rows: Array<Record<string, unknown>>): 
 
   return rows.map((row) => {
     const num = (v: unknown): number | null => (v === undefined || v === null || v === "" ? null : Number(v));
+    // KQL `tostring()` of an ABSENT dynamic key returns the empty string,
+    // never null, so `""` means "not reported" everywhere in this row.
+    const str = (v: unknown): string | null =>
+      v === undefined || v === null || String(v) === "" ? null : String(v);
     const trace = extractTraceMeta(row.rawMessageText as string | undefined);
 
     const inputTokens = num(row.inputTokens);
@@ -122,22 +126,38 @@ export function normalizeAppInsightsRows(rows: Array<Record<string, unknown>>): 
     const inputUncached =
       inputTokens !== null ? Math.max(inputTokens - (cacheRead ?? 0) - (cacheWrite ?? 0), 0) : null;
 
-    const runId = String(row.convId ?? row.operation_Id ?? crypto.randomUUID());
+    // OTel reports gen_ai.usage.output_tokens INCLUSIVE of reasoning tokens,
+    // but the telemetry schema defines `output` as the pre-reasoning BASE
+    // (decision D-B) -- refit.py fits output_per_turn from it and
+    // engine/simulate.py multiplies that base by reasoning_multiplier. Emitting
+    // the inclusive figure double-counts reasoning on every archetype
+    // calibrated from this feed. Clamp at 0 for the same reason as the cache
+    // back-out above: a vendor reporting reasoning > output is inconsistent
+    // data, not a negative observation.
+    const outputTotal = num(row.outputTokens);
+    const reasoning = num(row.reasoningTokens);
+    const outputBase =
+      outputTotal !== null ? Math.max(outputTotal - (reasoning ?? 0), 0) : null;
+
+    // `??` alone never fires here: an absent convId arrives as "" (see `str`),
+    // which is not nullish, so every uncorrelated span would join one fake run
+    // id of "" and inflate turns_per_run without bound.
+    const runId = str(row.convId) ?? str(row.operation_Id) ?? crypto.randomUUID();
     const turnIndex = turnCounters.get(runId) ?? 0;
     turnCounters.set(runId, turnIndex + 1);
 
     return {
       run_id: runId,
-      parent_run_id: row.operation_ParentId ? String(row.operation_ParentId) : null,
+      parent_run_id: str(row.operation_ParentId),
       archetype: trace.project,
-      model_id: row.model ? String(row.model) : null,
+      model_id: str(row.model),
       turn_index: turnIndex,
       retry_of: null, // not tracked in this schema
       input_uncached: inputUncached,
       cache_write: cacheWrite,
       cache_read: cacheRead,
-      output: num(row.outputTokens),
-      reasoning: num(row.reasoningTokens),
+      output: outputBase,
+      reasoning,
       tool_calls_count: null, // see function doc — only a per-tool-name counter is exposed
       timestamp: String(row.timestamp ?? new Date().toISOString()),
     };
