@@ -1,7 +1,7 @@
 import { getAgentByName } from "agents";
 import type { Env, EstimateFormInput } from "./types";
 import { EstimateSession } from "./estimate-session";
-import { runHarvest } from "./harvester";
+import { harvestStatus, runHarvest } from "./harvester";
 
 export { EstimateSession };
 
@@ -97,8 +97,13 @@ export default {
           headers: { "Content-Type": "application/json", ...corsHeaders(env) },
         });
       }
+      // 502 when any source threw, 409 when every source returned zero rows,
+      // 200 otherwise. Previously all three -- including "both sources threw"
+      // -- returned an identical 200 with `{committed: []}`, so a broken
+      // credential was indistinguishable from a quiet night.
       const result = await runHarvest(env);
       return new Response(JSON.stringify(result), {
+        status: harvestStatus(result),
         headers: { "Content-Type": "application/json", ...corsHeaders(env) },
       });
     }
@@ -107,6 +112,26 @@ export default {
   },
 
   async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(runHarvest(env));
+    // Both `waitUntil` (so the runtime keeps the invocation alive) and
+    // `await` (so a rejection actually marks the cron invocation failed).
+    // The un-awaited `ctx.waitUntil(runHarvest(env))` this replaces reported
+    // success no matter what happened, and runHarvest never rejected anyway.
+    const work = (async () => {
+      const result = await runHarvest(env);
+      if (result.errors.length > 0) {
+        throw new Error(
+          `Harvest failed: ${result.errors.map((e) => `${e.source}: ${e.message}`).join("; ")}`
+        );
+      }
+      if (Object.values(result.rowCounts).every((n) => n === 0)) {
+        // Not an error -- there may genuinely be no telemetry yet -- but it
+        // must be visible in `wrangler tail` rather than looking like a
+        // successful harvest.
+        console.warn("Harvest completed with zero rows from every source:", result.rowCounts);
+      }
+      console.log("Harvest committed:", result.committed, result.rowCounts);
+    })();
+    ctx.waitUntil(work);
+    await work;
   },
 };
