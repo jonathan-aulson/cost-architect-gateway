@@ -79,6 +79,25 @@ export async function sendA2AMessage(
 
   const json = (await res.json()) as any;
 
+  // A JSON-RPC error comes back with HTTP 200, so `res.ok` above says
+  // nothing about it. The `json?.result ?? json` fallback below used to
+  // return the whole error envelope to the caller, which then stored it as
+  // the agent's answer -- a failed call became an "estimate". Bail out
+  // BEFORE any text extraction. `result` and `error` are mutually exclusive
+  // in JSON-RPC 2.0, so the presence of a result wins if a server sends
+  // both.
+  if (
+    json !== null &&
+    typeof json === "object" &&
+    json.error !== undefined &&
+    json.error !== null &&
+    json.result === undefined
+  ) {
+    const code = json.error?.code ?? "unknown";
+    const message = json.error?.message ?? JSON.stringify(json.error);
+    throw new Error(`A2A call to ${card.url} returned JSON-RPC error ${code}: ${message}`);
+  }
+
   // Defensive extraction: the spec returns a Task with .result.artifacts[].parts[],
   // but some implementations return a flatter { result: { message: {...} } } or
   // even a bare { text: "..." } — try the common shapes before giving up.

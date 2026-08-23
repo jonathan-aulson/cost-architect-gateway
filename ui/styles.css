@@ -153,7 +153,10 @@ button.primary:disabled {
 
 .gate-approved { background: rgba(126, 230, 176, 0.12); border: 1px solid var(--accent-2); color: var(--accent-2); }
 .gate-review { background: rgba(242, 193, 78, 0.12); border: 1px solid var(--warn); color: var(--warn); }
-.gate-unknown { background: rgba(147, 163, 179, 0.12); border: 1px solid var(--muted); color: var(--muted); }
+/* Amber, not grey: an unreadable verdict is a caution, not a neutral
+   "no data" state. Dashed to keep it distinct from gate-review, which
+   means the judge explicitly asked for a human. */
+.gate-unknown { background: rgba(242, 193, 78, 0.12); border: 1px dashed var(--warn); color: var(--warn); }
 
 table.percentiles {
   width: 100%;

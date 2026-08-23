@@ -1,6 +1,7 @@
 import { Agent, callable } from "agents";
 import type { Env, EstimateFormInput, CombinedReport } from "./types";
 import { sendA2AMessage } from "./a2a";
+import { resolveApprovalGate } from "./gate";
 
 type SessionState = {
   status: "idle" | "running" | "done" | "error";
@@ -78,12 +79,10 @@ export class EstimateSession extends Agent<Env, SessionState> {
         }
       );
 
-      const approvalGate: CombinedReport["approvalGate"] =
-        judgeResponse?.approval_gate === "human_review_required"
-          ? "human_review_required"
-          : judgeResponse?.approval_gate
-          ? "auto_approved"
-          : "unknown";
+      // Allow-list: only the literal "auto_approved" approves. See gate.ts --
+      // the previous ternary mapped every other truthy verdict, "rejected"
+      // included, onto the green banner.
+      const approvalGate: CombinedReport["approvalGate"] = resolveApprovalGate(judgeResponse);
 
       this.sql`
         INSERT INTO transcript (estimate_id, submitted_at, form_input, cost_architect_response, judge_response, approval_gate)

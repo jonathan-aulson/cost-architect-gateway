@@ -124,3 +124,29 @@ describe("reply extraction", () => {
     });
   });
 });
+
+describe("JSON-RPC error envelopes", () => {
+  it("throws instead of passing a JSON-RPC error through as an estimate", async () => {
+    // JSON-RPC errors come back with HTTP 200, so `res.ok` says nothing. The
+    // old `json?.result ?? json` fallback returned the whole error envelope
+    // to the caller, which then stored it as the Cost Architect's answer.
+    stubFetch(
+      { url: "https://accel.example.com/rpc" },
+      { jsonrpc: "2.0", id: "1", error: { code: -32601, message: "Method not found" } }
+    );
+    await expect(sendA2AMessage(BASE, TOKEN, {})).rejects.toThrow(/-32601.*Method not found/);
+  });
+
+  it("throws on an error envelope even when it carries a text part", async () => {
+    stubFetch(
+      { url: "https://accel.example.com/rpc" },
+      { jsonrpc: "2.0", id: "1", error: { code: -32000, message: "rate limited", data: { retryAfter: 30 } } }
+    );
+    await expect(sendA2AMessage(BASE, TOKEN, {})).rejects.toThrow(/rate limited/);
+  });
+
+  it("still returns a normal result when `error` is absent", async () => {
+    stubFetch({ url: "https://accel.example.com/rpc" }, { jsonrpc: "2.0", id: "1", result: { text: '{"a":1}' } });
+    await expect(sendA2AMessage(BASE, TOKEN, {})).resolves.toEqual({ a: 1 });
+  });
+});
