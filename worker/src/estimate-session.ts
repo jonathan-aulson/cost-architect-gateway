@@ -2,6 +2,8 @@ import { Agent, callable } from "agents";
 import type { Env, EstimateFormInput, CombinedReport } from "./types";
 import { sendA2AMessage } from "./a2a";
 import { resolveApprovalGate } from "./gate";
+import { validateEstimateReport } from "./schema";
+import { decodeTranscriptRow } from "./transcript";
 
 type SessionState = {
   status: "idle" | "running" | "done" | "error";
@@ -31,6 +33,34 @@ export class EstimateSession extends Agent<Env, SessionState> {
         approval_gate TEXT
       )
     `;
+
+    // Migrations. `CREATE TABLE IF NOT EXISTS` is a NO-OP for a Durable
+    // Object that already created the table, so widening the DDL above
+    // reaches only brand-new instances -- every existing session would keep
+    // the six-column table and fail the widened INSERT below with
+    // "no such column: report_valid", losing the whole estimate. Each ALTER
+    // therefore runs explicitly, and tolerates having already been applied.
+    this.addColumnIfMissing(() => {
+      this.sql`ALTER TABLE transcript ADD COLUMN report_valid INTEGER`;
+    });
+    this.addColumnIfMissing(() => {
+      this.sql`ALTER TABLE transcript ADD COLUMN report_errors TEXT`;
+    });
+  }
+
+  /**
+   * Runs one ADD COLUMN, swallowing ONLY the "already applied" error.
+   * A blanket catch here would hide a genuinely broken migration until the
+   * INSERT failed, which is the failure mode this whole block exists to
+   * prevent.
+   */
+  private addColumnIfMissing(migrate: () => void): void {
+    try {
+      migrate();
+    } catch (err: any) {
+      const message = String(err?.message ?? err).toLowerCase();
+      if (!message.includes("duplicate column name")) throw err;
+    }
   }
 
   /**
@@ -84,9 +114,20 @@ export class EstimateSession extends Agent<Env, SessionState> {
       // included, onto the green banner.
       const approvalGate: CombinedReport["approvalGate"] = resolveApprovalGate(judgeResponse);
 
+      // --- Step 3: hold the persona's reply to the engine's contract ---
+      // The Cost Architect persona is an LLM, so its reply is a claim, not a
+      // guarantee. This is the only place the Worker can check it, and the
+      // only place the "token counts, never currency" invariant is
+      // enforceable: the contract closes every object, so a reply carrying
+      // `estimated_cost_usd` fails here rather than reaching the UI.
+      // We still store and return the reply -- an operator cannot debug a
+      // response they cannot see -- but it is labelled.
+      const { valid: reportValid, errors: reportErrors } =
+        validateEstimateReport(costArchitectResponse);
+
       this.sql`
-        INSERT INTO transcript (estimate_id, submitted_at, form_input, cost_architect_response, judge_response, approval_gate)
-        VALUES (${estimateId}, ${submittedAt}, ${JSON.stringify(formInput)}, ${JSON.stringify(costArchitectResponse)}, ${JSON.stringify(judgeResponse)}, ${approvalGate})
+        INSERT INTO transcript (estimate_id, submitted_at, form_input, cost_architect_response, judge_response, approval_gate, report_valid, report_errors)
+        VALUES (${estimateId}, ${submittedAt}, ${JSON.stringify(formInput)}, ${JSON.stringify(costArchitectResponse)}, ${JSON.stringify(judgeResponse)}, ${approvalGate}, ${reportValid ? 1 : 0}, ${JSON.stringify(reportErrors)})
       `;
 
       this.setState({ status: "done", estimateId, error: null });
@@ -98,6 +139,8 @@ export class EstimateSession extends Agent<Env, SessionState> {
         costArchitectResponse,
         judgeResponse,
         approvalGate,
+        reportValid,
+        reportErrors,
       };
     } catch (err: any) {
       this.setState({ status: "error", estimateId, error: String(err?.message ?? err) });
@@ -111,8 +154,13 @@ export class EstimateSession extends Agent<Env, SessionState> {
    * the estimate id (see index.ts) — so no id parameter is needed here.
    */
   @callable()
-  async getTranscript() {
+  async getTranscript(): Promise<CombinedReport | null> {
     const rows = this.sql`SELECT * FROM transcript LIMIT 1`;
-    return rows[0] ?? null;
+    // Decoded back into the `CombinedReport` shape `submit` returns. The raw
+    // row is snake_cased with JSON blobs in TEXT columns, so returning it
+    // verbatim left the reload path showing the generic empty state: the UI
+    // reads `approvalGate` and `costArchitectResponse.rollup`, neither of
+    // which exists on the row. See transcript.ts.
+    return decodeTranscriptRow(rows[0]);
   }
 }

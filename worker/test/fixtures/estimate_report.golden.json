@@ -1,0 +1,464 @@
+{
+  "assumptions": [
+    {
+      "name": "runs_per_day",
+      "source": "user",
+      "value": 6.0
+    },
+    {
+      "name": "active_users",
+      "source": "user",
+      "value": 4.0
+    },
+    {
+      "name": "working_days",
+      "source": "user",
+      "value": 20.0
+    },
+    {
+      "name": "system_tokens",
+      "note": "Fixed prompt overhead resent on every turn; not part of a fitted archetype.",
+      "source": "default",
+      "value": 0
+    },
+    {
+      "name": "tools_tokens",
+      "note": "Fixed tool-schema overhead resent on every turn.",
+      "source": "default",
+      "value": 0
+    },
+    {
+      "name": "presumed_model:agentic_coding_medium_repo@claude-sonnet-4",
+      "note": "Archetype agentic_coding_medium_repo.yaml",
+      "source": "user",
+      "value": "claude-sonnet-4"
+    },
+    {
+      "name": "agentic_coding_medium_repo.cache_hit_rate",
+      "note": "seeded archetype agentic_coding_medium_repo",
+      "source": "archetype",
+      "value": {
+        "a": 6,
+        "b": 4,
+        "dist": "beta"
+      }
+    },
+    {
+      "name": "agentic_coding_medium_repo.first_turn_input",
+      "note": "seeded archetype agentic_coding_medium_repo",
+      "source": "archetype",
+      "value": {
+        "dist": "lognormal",
+        "mu": 8.7422,
+        "sigma": 0.7
+      }
+    },
+    {
+      "name": "agentic_coding_medium_repo.output_per_turn",
+      "note": "seeded archetype agentic_coding_medium_repo",
+      "source": "archetype",
+      "value": {
+        "dist": "lognormal",
+        "mu": 6.9101,
+        "sigma": 0.6
+      }
+    },
+    {
+      "name": "agentic_coding_medium_repo.reasoning_multiplier",
+      "note": "seeded archetype agentic_coding_medium_repo",
+      "source": "archetype",
+      "value": {
+        "a": 2,
+        "b": 5,
+        "dist": "beta_scaled",
+        "high": 3.0,
+        "low": 1.0
+      }
+    },
+    {
+      "name": "agentic_coding_medium_repo.retry_rate",
+      "note": "seeded archetype agentic_coding_medium_repo",
+      "source": "archetype",
+      "value": {
+        "a": 2,
+        "b": 23,
+        "dist": "beta"
+      }
+    },
+    {
+      "name": "agentic_coding_medium_repo.tool_result_size",
+      "note": "seeded archetype agentic_coding_medium_repo",
+      "source": "archetype",
+      "value": {
+        "dist": "lognormal",
+        "mu": 7.4209,
+        "sigma": 0.6
+      }
+    },
+    {
+      "name": "agentic_coding_medium_repo.turns_per_run",
+      "note": "seeded archetype agentic_coding_medium_repo",
+      "source": "archetype",
+      "value": {
+        "dist": "negbinom",
+        "p": 0.4,
+        "r": 4
+      }
+    },
+    {
+      "name": "claude-sonnet-4.context_window",
+      "note": "provenance: published",
+      "source": "model_profile",
+      "value": 200000
+    },
+    {
+      "name": "claude-sonnet-4.long_context_threshold",
+      "note": "provenance: inferred",
+      "source": "model_profile",
+      "value": 150000
+    },
+    {
+      "name": "claude-sonnet-4.reasoning_configured",
+      "note": "provenance: published",
+      "source": "model_profile",
+      "value": true
+    },
+    {
+      "name": "claude-sonnet-4.cache_write_ratio",
+      "note": "provenance: seeded",
+      "source": "model_profile",
+      "value": 0.25
+    },
+    {
+      "name": "token_weights_reference_model",
+      "note": "Relative token weights reported at the top level come from this model's profile; it is the largest contributor to the estimate.",
+      "source": "model_profile",
+      "value": "claude-sonnet-4"
+    }
+  ],
+  "estimate_id": "golden",
+  "generated_at": "2026-08-23T00:00:00+00:00",
+  "limitations": [
+    "Period-level percentiles reflect run-to-run variation only. The engine does not model uncertainty in the fitted archetype parameters themselves, so a period P80 is tighter than our confidence justifies -- most of all for a seeded archetype.",
+    "The tornado is a one-at-a-time variance decomposition: it ranks what drives the RANGE of the estimate, not what drives its LEVEL. A lever such as cache hit rate moves the level substantially while contributing little variance, and the shares do not sum to the total variance, so unlisted variation is not zero.",
+    "Some of this estimate rests on seeded archetypes -- hand-authored priors written before any telemetry existed. Their distributions are informed guesses, not fits; see provenance.archetypes for which ones and how much they contribute."
+  ],
+  "model_profiles": {
+    "claude-sonnet-4": {
+      "family": "claude",
+      "provenance": "seeded"
+    }
+  },
+  "nodes": {
+    "org:org": {
+      "by_model": {
+        "claude-sonnet-4": {
+          "event_rates": {
+            "overflow": 0.0,
+            "threshold_crossed": 0.0
+          },
+          "expected_runs_per_period": 480.0,
+          "percentiles": {
+            "input_cache_read": {
+              "p50": 35935052.445117235,
+              "p80": 37604298.28627347,
+              "p95": 38780350.5998849
+            },
+            "input_cache_write": {
+              "p50": 6083986.096109629,
+              "p80": 6351760.095014989,
+              "p95": 6578733.082946847
+            },
+            "input_uncached": {
+              "p50": 18251958.288328886,
+              "p80": 19055280.285044968,
+              "p95": 19736199.24884054
+            },
+            "output": {
+              "p50": 3547970.0267047854,
+              "p80": 3653693.820896718,
+              "p95": 3750470.1095826947
+            },
+            "output_reasoning": {
+              "p50": 2044158.0290208766,
+              "p80": 2110651.27717315,
+              "p95": 2166145.071388426
+            }
+          }
+        }
+      },
+      "node_id": "org",
+      "node_type": "org"
+    },
+    "project:all": {
+      "by_model": {
+        "claude-sonnet-4": {
+          "event_rates": {
+            "overflow": 0.0,
+            "threshold_crossed": 0.0
+          },
+          "expected_runs_per_period": 480.0,
+          "percentiles": {
+            "input_cache_read": {
+              "p50": 35935052.445117235,
+              "p80": 37604298.28627347,
+              "p95": 38780350.5998849
+            },
+            "input_cache_write": {
+              "p50": 6083986.096109629,
+              "p80": 6351760.095014989,
+              "p95": 6578733.082946847
+            },
+            "input_uncached": {
+              "p50": 18251958.288328886,
+              "p80": 19055280.285044968,
+              "p95": 19736199.24884054
+            },
+            "output": {
+              "p50": 3547970.0267047854,
+              "p80": 3653693.820896718,
+              "p95": 3750470.1095826947
+            },
+            "output_reasoning": {
+              "p50": 2044158.0290208766,
+              "p80": 2110651.27717315,
+              "p95": 2166145.071388426
+            }
+          }
+        }
+      },
+      "node_id": "all",
+      "node_type": "project"
+    },
+    "task:agentic_coding_medium_repo@claude-sonnet-4": {
+      "by_model": {
+        "claude-sonnet-4": {
+          "event_rates": {
+            "overflow": 0.0,
+            "threshold_crossed": 0.0
+          },
+          "expected_runs_per_period": 480.0,
+          "percentiles": {
+            "input_cache_read": {
+              "p50": 35935052.445117235,
+              "p80": 37604298.28627347,
+              "p95": 38780350.5998849
+            },
+            "input_cache_write": {
+              "p50": 6083986.096109629,
+              "p80": 6351760.095014989,
+              "p95": 6578733.082946847
+            },
+            "input_uncached": {
+              "p50": 18251958.288328886,
+              "p80": 19055280.285044968,
+              "p95": 19736199.24884054
+            },
+            "output": {
+              "p50": 3547970.0267047854,
+              "p80": 3653693.820896718,
+              "p95": 3750470.1095826947
+            },
+            "output_reasoning": {
+              "p50": 2044158.0290208766,
+              "p80": 2110651.27717315,
+              "p95": 2166145.071388426
+            }
+          }
+        }
+      },
+      "node_id": "agentic_coding_medium_repo@claude-sonnet-4",
+      "node_type": "task"
+    },
+    "team:all": {
+      "by_model": {
+        "claude-sonnet-4": {
+          "event_rates": {
+            "overflow": 0.0,
+            "threshold_crossed": 0.0
+          },
+          "expected_runs_per_period": 480.0,
+          "percentiles": {
+            "input_cache_read": {
+              "p50": 35935052.445117235,
+              "p80": 37604298.28627347,
+              "p95": 38780350.5998849
+            },
+            "input_cache_write": {
+              "p50": 6083986.096109629,
+              "p80": 6351760.095014989,
+              "p95": 6578733.082946847
+            },
+            "input_uncached": {
+              "p50": 18251958.288328886,
+              "p80": 19055280.285044968,
+              "p95": 19736199.24884054
+            },
+            "output": {
+              "p50": 3547970.0267047854,
+              "p80": 3653693.820896718,
+              "p95": 3750470.1095826947
+            },
+            "output_reasoning": {
+              "p50": 2044158.0290208766,
+              "p80": 2110651.27717315,
+              "p95": 2166145.071388426
+            }
+          }
+        }
+      },
+      "node_id": "all",
+      "node_type": "team"
+    }
+  },
+  "per_run": {
+    "by_model": {
+      "claude-sonnet-4": {
+        "event_rates": {
+          "overflow": 0.0,
+          "threshold_crossed": 0.0
+        },
+        "expected_runs_per_period": 1.0,
+        "percentiles": {
+          "input_cache_read": {
+            "p50": 45511.80168476418,
+            "p80": 127959.42802435874,
+            "p95": 232805.16385511128
+          },
+          "input_cache_write": {
+            "p50": 8487.35785909538,
+            "p80": 22747.125364524283,
+            "p95": 38214.608054567856
+          },
+          "input_uncached": {
+            "p50": 25462.073577286137,
+            "p80": 68241.37609357285,
+            "p95": 114643.82416370358
+          },
+          "output": {
+            "p50": 6684.9750650976275,
+            "p80": 11651.423584460412,
+            "p95": 18777.747628185552
+          },
+          "output_reasoning": {
+            "p50": 3782.881027732384,
+            "p80": 6534.740910047689,
+            "p95": 12118.386250204469
+          }
+        }
+      }
+    },
+    "node_id": "org",
+    "node_type": "org"
+  },
+  "provenance": {
+    "archetypes": [
+      {
+        "archetype": "agentic_coding_medium_repo",
+        "drift": false,
+        "provenance": "seeded",
+        "sample_size": 0,
+        "weighted_share": 1.0
+      }
+    ],
+    "calibrated_share": 0.0,
+    "seeded_share": 1.0
+  },
+  "rollup": {
+    "by_model": {
+      "claude-sonnet-4": {
+        "event_rates": {
+          "overflow": 0.0,
+          "threshold_crossed": 0.0
+        },
+        "expected_runs_per_period": 480.0,
+        "percentiles": {
+          "input_cache_read": {
+            "p50": 35935052.445117235,
+            "p80": 37604298.28627347,
+            "p95": 38780350.5998849
+          },
+          "input_cache_write": {
+            "p50": 6083986.096109629,
+            "p80": 6351760.095014989,
+            "p95": 6578733.082946847
+          },
+          "input_uncached": {
+            "p50": 18251958.288328886,
+            "p80": 19055280.285044968,
+            "p95": 19736199.24884054
+          },
+          "output": {
+            "p50": 3547970.0267047854,
+            "p80": 3653693.820896718,
+            "p95": 3750470.1095826947
+          },
+          "output_reasoning": {
+            "p50": 2044158.0290208766,
+            "p80": 2110651.27717315,
+            "p95": 2166145.071388426
+          }
+        }
+      }
+    },
+    "node_id": "org",
+    "node_type": "org"
+  },
+  "schema_version": "1.0.0",
+  "seed": 42,
+  "token_weights": {
+    "input_cache_read": 0.1,
+    "input_cache_write": 1.25,
+    "input_uncached": 1.0,
+    "output": 5.0,
+    "output_reasoning": 5.0
+  },
+  "tornado": [
+    {
+      "assumption": "turns_per_run",
+      "variance": 10328930833706.65,
+      "variance_share": 0.9383645015190427
+    },
+    {
+      "assumption": "active_users",
+      "variance": 1153825787725.7188,
+      "variance_share": 0.10482296547149196
+    },
+    {
+      "assumption": "runs_per_day",
+      "variance": 739331759517.5682,
+      "variance_share": 0.06716694003922721
+    },
+    {
+      "assumption": "output_per_turn",
+      "variance": 594383661352.2582,
+      "variance_share": 0.05399867005360913
+    },
+    {
+      "assumption": "working_days",
+      "variance": 497698808076.993,
+      "variance_share": 0.04521502771842969
+    },
+    {
+      "assumption": "tool_result_size",
+      "variance": 459136665883.1339,
+      "variance_share": 0.041711727529879436
+    },
+    {
+      "assumption": "retry_rate",
+      "variance": 427663097542.81995,
+      "variance_share": 0.03885241132937722
+    },
+    {
+      "assumption": "cache_hit_rate",
+      "variance": 392115553488.23627,
+      "variance_share": 0.035622981875928626
+    },
+    {
+      "assumption": "reasoning_multiplier",
+      "variance": 385866700682.20526,
+      "variance_share": 0.035055285011383656
+    }
+  ],
+  "trials": 200
+}

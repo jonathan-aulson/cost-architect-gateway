@@ -62,4 +62,15 @@ export interface CombinedReport {
   costArchitectResponse: unknown;
   judgeResponse: unknown;
   approvalGate: "human_review_required" | "auto_approved" | "unknown";
+  /**
+   * Whether `costArchitectResponse` satisfies the estimate-report contract
+   * (`schemas/estimate_report.schema.json`, mirrored in `schema.ts`). False
+   * is a real signal, not a formality: the contract closes every object, so
+   * a persona reply carrying a currency field such as `estimated_cost_usd`
+   * lands here as invalid. This is the only enforcement point the Worker
+   * has for the "token counts, never dollars" invariant.
+   */
+  reportValid: boolean;
+  /** Every contract violation found, not just the first. Empty when valid. */
+  reportErrors: string[];
 }
