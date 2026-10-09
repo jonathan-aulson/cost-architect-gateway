@@ -21,9 +21,8 @@ GITHUB_COPILOT_TOKEN=replace-me
 # Fine-grained PAT scoped to ONLY the cost-architect repo, Contents: Read & Write.
 GITHUB_REPO_TOKEN=replace-me
 
-# --- Application Insights query access ---
-APPINSIGHTS_APP_ID=replace-me
-APPINSIGHTS_API_KEY=replace-me
+# Application Insights is harvested by ../harvester (Entra ID auth), not by
+# the Worker, so no App Insights credentials belong here.
 
 # --- Optional: Turnstile secret to gate public form submissions ---
 TURNSTILE_SECRET_KEY=replace-me

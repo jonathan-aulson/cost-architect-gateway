@@ -9,7 +9,7 @@ import {
 
 /**
  * Builds one App Insights `dependencies` row in the shape produced by
- * `rowsToObjects(queryAppInsights(...))` for DEFAULT_KQL_QUERY. Defaults
+ * `rowsToObjects(...)` for the harvester KQL. Defaults
  * mirror what KQL actually emits: `tostring()` of an ABSENT dynamic key
  * yields the empty string, never null, and `toint()` of an absent key
  * yields null.

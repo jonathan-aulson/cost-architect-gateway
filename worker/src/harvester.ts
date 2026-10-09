@@ -1,25 +1,22 @@
 import type { Env, TelemetryRow } from "./types";
 import { fetchCopilotOrgMetrics } from "./copilot";
-import { queryAppInsights, rowsToObjects, DEFAULT_KQL_QUERY } from "./appinsights";
-import { normalizeCopilotRecords, normalizeAppInsightsRows, toCsv } from "./normalize";
+import { normalizeCopilotRecords, toCsv } from "./normalize";
 import { commitFile } from "./github";
 
 /**
  * Everything `runHarvest` reaches the outside world with. Injected so the
  * harvest can be exercised without live calls to api.github.com and the
- * App Insights query API -- a test that used the real functions would make
+ * GitHub API -- a test that used the real functions would make
  * network calls and then "pass" off a 401 that the old implementation
  * silently swallowed.
  */
 export interface HarvestDeps {
   fetchCopilot: typeof fetchCopilotOrgMetrics;
-  queryInsights: typeof queryAppInsights;
   commit: typeof commitFile;
 }
 
 export const defaultDeps: HarvestDeps = {
   fetchCopilot: fetchCopilotOrgMetrics,
-  queryInsights: queryAppInsights,
   commit: commitFile,
 };
 
@@ -69,15 +66,15 @@ function harvestRunSuffix(now: Date): string {
 }
 
 /**
- * Nightly harvest: pull both sources, normalize into the standard CSV
- * schema, and commit into cost-architect/telemetry/. Runs ahead of the
- * existing nightly-refit.yml GitHub Action (unchanged) so fresh data is
- * already in place when it fires.
+ * Nightly harvest of GitHub Copilot org metrics: normalize into the standard
+ * CSV schema and commit into cost-architect/telemetry/. Runs ahead of the
+ * existing nightly-refit.yml GitHub Action so fresh data is in place when it
+ * fires.
  *
- * Every source is attempted even if an earlier one failed -- a broken
- * Copilot credential should not cost us a night of App Insights data --
- * but nothing is swallowed: each failure lands in `errors` and the caller
- * decides what to do about it.
+ * Application Insights is NOT harvested here: Workers have no Entra identity,
+ * so that source lives in the standalone `harvester/` package. The source
+ * list stays generic so failures are never swallowed: each lands in `errors`
+ * and the caller decides what to do about it.
  */
 export async function runHarvest(env: Env, deps: HarvestDeps = defaultDeps): Promise<HarvestResult> {
   const now = new Date();
@@ -122,19 +119,6 @@ export async function runHarvest(env: Env, deps: HarvestDeps = defaultDeps): Pro
   // --- Source 1: GitHub Copilot org metrics (coarse, kept in its own file) ---
   await harvestSource("copilot", "copilot_org_daily", `harvest: GitHub Copilot org metrics ${today}`, async () =>
     normalizeCopilotRecords(await deps.fetchCopilot(env.GITHUB_ORG, env.GITHUB_COPILOT_TOKEN))
-  );
-
-  // --- Source 2: Application Insights GenAI spans (fine-grained) ---
-  await harvestSource(
-    "appinsights",
-    "appinsights",
-    `harvest: Application Insights token usage ${today}`,
-    async () =>
-      normalizeAppInsightsRows(
-        rowsToObjects(
-          await deps.queryInsights(env.APPINSIGHTS_APP_ID, env.APPINSIGHTS_API_KEY, DEFAULT_KQL_QUERY)
-        )
-      )
   );
 
   return { committed, errors, rowCounts };

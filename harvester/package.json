@@ -1,0 +1,21 @@
+{
+  "name": "cost-architect-appinsights-harvester",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pulls GenAI token-usage spans from Application Insights using Entra ID (az login locally, managed identity in Azure) and commits normalized CSVs to cost-architect/telemetry/.",
+  "scripts": {
+    "harvest": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@azure/identity": "^4.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.2.4"
+  }
+}

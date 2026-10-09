@@ -15,7 +15,9 @@ the Orchestration UI supports.
 
 ```
 worker/   Cloudflare Worker (Agents SDK) — EstimateSession Durable Object +
-          nightly harvester (Cron Trigger)
+          nightly GitHub Copilot harvester (Cron Trigger)
+harvester/ Standalone Node harvester for Application Insights (Entra ID auth
+          via DefaultAzureCredential; runs locally or in an Azure Function)
 ui/       Static HTML/JS/CSS form, deployable to Cloudflare Pages (no build step)
 ```
 
@@ -62,13 +64,13 @@ See `worker/README.md` (wrangler config) and `worker/.dev.vars.example`
   `dependencies` table (not `customEvents`), with per-call token fields
   under OTel GenAI semantic-convention keys in `customDimensions`
   (`gen_ai.usage.input_tokens`, `gen_ai.usage.cache_read.input_tokens`,
-  etc). `worker/src/appinsights.ts`'s `DEFAULT_KQL_QUERY` and
+  etc). `harvester/src/kql.ts`'s `DEFAULT_KQL_QUERY` and
   `worker/src/normalize.ts`'s `normalizeAppInsightsRows` implement this
   mapping, including the input-token-includes-cache correction and this
   repo's `[TRACE_META]` text-embedded correlation tag (regex-extracted via
   `extractTraceMeta`, since it's not a queryable property). **Not yet
   verified against live rows** — the actual Application Insights resource
-  (App ID + API key) wasn't reachable during discovery; confirm exporter
+  (App ID + Monitoring Reader access) wasn't reachable during discovery; confirm exporter
   version/table name against the real resource before relying on this in
   production. Known permanent gaps in this schema: retries aren't tracked
   at all, and tool-call count is only exposed as a per-tool-name counter

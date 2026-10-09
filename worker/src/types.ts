@@ -16,8 +16,6 @@ export interface Env {
   CALIBRATION_JUDGE_AGENT_TOKEN: string;
   GITHUB_COPILOT_TOKEN: string;
   GITHUB_REPO_TOKEN: string;
-  APPINSIGHTS_APP_ID: string;
-  APPINSIGHTS_API_KEY: string;
   TURNSTILE_SECRET_KEY?: string;
   // Shared secret required on the header `X-Harvest-Admin-Token` for the
   // manual /api/harvest trigger. Optional only so local dev without the
@@ -38,22 +36,7 @@ export interface EstimateFormInput {
   turnstileToken?: string;
 }
 
-/** Normalized standard telemetry row (matches refit.py's REQUIRED_COLUMNS). */
-export interface TelemetryRow {
-  run_id: string;
-  parent_run_id: string | null;
-  archetype: string | null;
-  model_id: string | null;
-  turn_index: number | null;
-  retry_of: number | null;
-  input_uncached: number | null;
-  cache_write: number | null;
-  cache_read: number | null;
-  output: number | null;
-  reasoning: number | null;
-  tool_calls_count: number | null;
-  timestamp: string; // ISO-8601
-}
+export type { TelemetryRow } from "./telemetry-row";
 
 export interface CombinedReport {
   estimateId: string;

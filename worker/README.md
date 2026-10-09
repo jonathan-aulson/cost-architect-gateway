@@ -31,7 +31,7 @@ true:
 | Node 20+ and npm | build/test the Worker | `node --version` (verified on v24.16.0) |
 | Cloudflare account with Workers **and Durable Objects** enabled | `EstimateSession` is a Durable Object | `npx wrangler whoami` |
 | `wrangler` | deploy + secrets | `npx wrangler --version` (verified: 4.120.0) |
-| Azure portal access to the Application Insights resource | the KQL confirmation step | Logs blade opens |
+| Azure portal access to the Application Insights resource | the KQL confirmation step; the `harvester/` identity needs **Monitoring Reader** | Logs blade opens |
 | GitHub admin on the `cost-architect` repo | the harvester commits into `telemetry/` | — |
 | `curl`, `openssl` | smoke tests, secret generation | `curl --version`, `openssl version` |
 
@@ -78,10 +78,13 @@ For local development, put the same names in `worker/.dev.vars` instead —
 | 4 | `CALIBRATION_JUDGE_AGENT_TOKEN` | Bearer token for the Judge. | Accelerator persona credentials. | `npx wrangler secret put CALIBRATION_JUDGE_AGENT_TOKEN` |
 | 5 | `GITHUB_COPILOT_TOKEN` | Reads org-level Copilot metrics (the coarse volume source). Needs `read:org` **and** Copilot metrics read. | GitHub → Org settings → Developer settings → PAT (or a GitHub App installation token). | `npx wrangler secret put GITHUB_COPILOT_TOKEN` |
 | 6 | `GITHUB_REPO_TOKEN` | **Write** access used to commit normalized CSVs into `cost-architect/telemetry/`. Fine-grained PAT scoped to that one repo, `Contents: Read and write`. | GitHub → Settings → Developer settings → Fine-grained tokens. See [decision D5](#open-decision-d5--which-github-credential-the-harvester-commits-with), which is unresolved. | `npx wrangler secret put GITHUB_REPO_TOKEN` |
-| 7 | `APPINSIGHTS_APP_ID` | The Application Insights **Application ID** (a GUID), not the resource name and not the instrumentation key. | Azure portal → your Application Insights resource → **Configure → API Access** → Application ID. | `npx wrangler secret put APPINSIGHTS_APP_ID` |
-| 8 | `APPINSIGHTS_API_KEY` | Read-only API key for the Query API. Create it with **Read telemetry** only; the value is shown exactly once. | Same blade → **Create API key** → check "Read telemetry". | `npx wrangler secret put APPINSIGHTS_API_KEY` |
-| 9 | `TURNSTILE_SECRET_KEY` | Secret half of the Turnstile widget. **Optional, and its absence is fail-open** — see [Turnstile](#turnstile-is-fail-open-by-default). | Cloudflare dashboard → Turnstile → your widget → Secret Key. | `npx wrangler secret put TURNSTILE_SECRET_KEY` |
-| 10 | `HARVEST_ADMIN_TOKEN` | Shared secret required on the `X-Harvest-Admin-Token` header for `POST /api/harvest`. Without it that endpoint returns 401 for everyone, including you. | Generate one: `openssl rand -hex 32`. Store it in your password manager — you need it for the smoke test. | `npx wrangler secret put HARVEST_ADMIN_TOKEN` |
+| 7 | `TURNSTILE_SECRET_KEY` | Secret half of the Turnstile widget. **Optional, and its absence is fail-open** — see [Turnstile](#turnstile-is-fail-open-by-default). | Cloudflare dashboard → Turnstile → your widget → Secret Key. | `npx wrangler secret put TURNSTILE_SECRET_KEY` |
+| 8 | `HARVEST_ADMIN_TOKEN` | Shared secret required on the `X-Harvest-Admin-Token` header for `POST /api/harvest`. Without it that endpoint returns 401 for everyone, including you. | Generate one: `openssl rand -hex 32`. Store it in your password manager — you need it for the smoke test. | `npx wrangler secret put HARVEST_ADMIN_TOKEN` |
+
+**Application Insights needs no Worker secret.** Workers have no Entra
+identity, so the App Insights harvest runs from the standalone
+[`../harvester`](../harvester/README.md) (`az login` locally, managed identity
+in Azure).
 
 Confirm what is set (names only; values are never readable back):
 
@@ -187,9 +190,9 @@ curl -sS -i -X POST "$WORKER_URL/api/harvest" \
 
 | Status | Body | Means |
 |---|---|---|
-| `200` | `{"committed":["telemetry/appinsights_..._....csv"], "errors":[], "rowCounts":{...}}` | Rows were harvested and committed. |
+| `200` | `{"committed":["telemetry/copilot_org_daily_..._....csv"], "errors":[], "rowCounts":{...}}` | Rows were harvested and committed. |
 | `409` | `errors: []`, every `rowCounts` value `0` | Every source ran cleanly and returned zero rows. Legitimate on a quiet night — and also what a wrong KQL field looks like. Go to §7. |
-| `502` | `errors: [{source, message}]` | A source threw. The message names it: `copilot` (usually `GITHUB_ORG` or the Copilot token) or `appinsights` (usually app id / API key). |
+| `502` | `errors: [{source, message}]` | A source threw. The message names it: `copilot` (usually `GITHUB_ORG` or the Copilot token). App Insights is not a Worker source; see `harvester/`. |
 | `401` | `{"error":"Unauthorized"}` | Header missing or wrong — **or** `HARVEST_ADMIN_TOKEN` was never set, which fails closed. |
 
 Watch the live log while you do it:
@@ -232,7 +235,7 @@ dependencies
 *Zero rows* means the spans are not in `dependencies` on your exporter
 version. Re-run against `traces` and against `customEvents` before
 concluding there is no instrumentation. Whichever table wins is the one the
-first line of `DEFAULT_KQL_QUERY` in `src/appinsights.ts` must name.
+first line of `DEFAULT_KQL_QUERY` in `harvester/src/kql.ts` must name.
 
 `conversation_id = 0` matters on its own. `normalize.ts` falls back to
 `operation_Id`, and to a fresh random UUID only if that is empty too. So an
@@ -286,7 +289,7 @@ marker only exists in captured chat text, it is not a structured attribute.
 Turn on content capture in the instrumented project before going further.
 
 Then, whatever the winning field is, change one line in
-`src/appinsights.ts`'s `DEFAULT_KQL_QUERY`:
+`harvester/src/kql.ts`'s `DEFAULT_KQL_QUERY`:
 
 ```kusto
 rawMessageText = tostring(customDimensions["<the field you just found>"])

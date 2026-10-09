@@ -1,4 +1,4 @@
-import type { TelemetryRow } from "./types";
+import type { TelemetryRow } from "./telemetry-row";
 import type { CopilotDailyUserRecord } from "./copilot";
 
 const CSV_COLUMNS: Array<keyof TelemetryRow> = [
