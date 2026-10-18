@@ -118,7 +118,7 @@ export async function runHarvest(env: Env, deps: HarvestDeps = defaultDeps): Pro
 
   // --- Source 1: GitHub Copilot org metrics (coarse, kept in its own file) ---
   await harvestSource("copilot", "copilot_org_daily", `harvest: GitHub Copilot org metrics ${today}`, async () =>
-    normalizeCopilotRecords(await deps.fetchCopilot(env.GITHUB_ORG, env.GITHUB_COPILOT_TOKEN))
+    normalizeCopilotRecords(await deps.fetchCopilot(env.GITHUB_ORG, env.GITHUB_COPILOT_TOKEN, env.GITHUB_COPILOT_API_BASE))
   );
 
   return { committed, errors, rowCounts };

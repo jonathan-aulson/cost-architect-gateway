@@ -42,3 +42,13 @@ describe("GitHub API requests send a User-Agent", () => {
     expect(userAgent(calls[0].init)).toBeTruthy();
   });
 });
+
+describe("Copilot metrics API base", () => {
+  it("targets a GHE.com API host when configured", async () => {
+    const calls = stubFetch([{ status: 200, body: { download_links: [] } }]);
+    await fetchCopilotOrgMetrics("vna", "tok", "https://api.example.ghe.com/");
+    expect(calls[0].url).toBe(
+      "https://api.example.ghe.com/orgs/vna/copilot/metrics/reports/org-28-day/latest"
+    );
+  });
+});

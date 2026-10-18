@@ -5,6 +5,9 @@ export interface Env {
 
   // vars (wrangler.jsonc)
   GITHUB_ORG: string;
+  // REST base for the Copilot metrics org. GHE.com (data residency) orgs use
+  // https://api.<subdomain>.ghe.com; defaults to https://api.github.com.
+  GITHUB_COPILOT_API_BASE?: string;
   GITHUB_TELEMETRY_REPO: string; // "owner/repo"
   GITHUB_TELEMETRY_BRANCH: string;
   ALLOWED_ORIGIN: string;

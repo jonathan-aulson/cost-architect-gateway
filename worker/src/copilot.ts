@@ -31,10 +31,11 @@ export interface CopilotDailyUserRecord {
  */
 export async function fetchCopilotOrgMetrics(
   org: string,
-  token: string
+  token: string,
+  apiBase: string = "https://api.github.com"
 ): Promise<CopilotDailyUserRecord[]> {
   const reportRes = await fetch(
-    `https://api.github.com/orgs/${encodeURIComponent(org)}/copilot/metrics/reports/org-28-day/latest`,
+    `${apiBase.replace(/\/+$/, "")}/orgs/${encodeURIComponent(org)}/copilot/metrics/reports/org-28-day/latest`,
     {
       headers: {
         Authorization: `Bearer ${token}`,

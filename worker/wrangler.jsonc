@@ -28,6 +28,8 @@
   // (see .dev.vars.example for the full list and local-dev equivalents).
   "vars": {
     "GITHUB_ORG": "your-org-slug",
+    // GHE.com orgs: "https://api.<subdomain>.ghe.com". github.com orgs: leave as is.
+    "GITHUB_COPILOT_API_BASE": "https://api.github.com",
     "GITHUB_TELEMETRY_REPO": "your-github-username/cost-architect",
     "GITHUB_TELEMETRY_BRANCH": "main",
     "ALLOWED_ORIGIN": "https://cost-architect-ui.pages.dev"
