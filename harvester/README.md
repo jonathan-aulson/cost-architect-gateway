@@ -46,8 +46,15 @@ Exit codes: `0` ok, `1` failure, `2` missing config, `3` no rows in window
 - Normalization is shared with the Worker (`../worker/src/normalize.ts`), so
   both sources produce identical CSV columns. Filenames keep the date first
   (`appinsights_YYYY-MM-DD_<time>-<rand>.csv`) because `refit.py` filters by it.
-- The KQL (`src/kql.ts`) is unverified against live rows. Validate it with
-  `worker/README.md` section 7 before trusting calibration.
+- The KQL (`src/kql.ts`) was verified on 2026-10-18 against VNA DEV
+  `vna-mow2-appi-aiorch-dev` (application id
+  `01a7655a-29df-4ed8-ade7-f37db78276ec`, `cloud_RoleName` `copilot-chat`):
+  token usage is on `chat <model>` spans in `dependencies`; a run is one
+  `operation_Id`; the `[TRACE_META]` marker can be in input, system or output
+  text and is propagated across the run. Re-run `worker/README.md` section 7
+  if the Copilot Chat extension's OTel schema changes.
+- `user.name` is not captured yet, so account mismatches (Allata vs client
+  Copilot seat) are not visible in this feed. See `cost-architect/telemetry/harvest.md`.
 - To run on a schedule, wrap `runAppInsightsHarvest` (`src/harvest.ts`) in an
   Azure Functions timer trigger; it takes the credential as a parameter.
 - Test: `npm test`. Typecheck: `npm run typecheck`.

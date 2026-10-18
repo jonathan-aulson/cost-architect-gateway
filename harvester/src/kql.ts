@@ -1,13 +1,17 @@
 // KQL + result shaping for the Application Insights Query API.
 //
-// Schema (from the dashboard project's Copilot Chat OTel instrumentation, NOT
-// verified against live rows): GenAI chat spans land in `dependencies` with
-// per-call data in `customDimensions` under OpenTelemetry GenAI semantic
-// convention keys. There is no structured "archetype" property; this repo's
-// `[TRACE_META] ... project=<slug>` marker lives inside captured message text
-// and is regex-extracted by worker/src/normalize.ts (extractTraceMeta).
-// Confirm the table and the marker field per worker/README.md section 7.
-
+// Schema, verified 2026-10-18 against vna-mow2-appi-aiorch-dev (cloud_RoleName
+// "copilot-chat"; see worker/README.md section 7):
+//   * GenAI spans land in `dependencies`. Only `chat <model>` spans carry
+//     gen_ai.usage.*; execute_tool / execute_hook / invoke_agent spans do not
+//     (~78% of GenAI spans), so the query keeps only spans with usage.
+//   * One agent invocation = one `operation_Id` (median ~20 chat turns for
+//     tagged runs). gen_ai.conversation.id spans a whole multi-day chat
+//     session, so it is the parent, not the run.
+//   * The `[TRACE_META]` marker appears in input messages, output messages or
+//     system instructions, and usually NOT on a run's first turn. It is
+//     extracted here (keeping response size small) and propagated across the
+//     run by worker/src/normalize.ts.
 export interface AppInsightsQueryResult {
   tables: Array<{
     name: string;
@@ -18,7 +22,7 @@ export interface AppInsightsQueryResult {
 
 export const DEFAULT_KQL_QUERY = `
 dependencies
-| where name == "chat" or customDimensions has "gen_ai.operation.name"
+| where isnotempty(tostring(customDimensions["gen_ai.usage.input_tokens"])) or isnotempty(tostring(customDimensions["gen_ai.usage.output_tokens"]))
 | extend model = tostring(coalesce(customDimensions["gen_ai.response.model"], customDimensions["gen_ai.request.model"])),
          inputTokens = toint(customDimensions["gen_ai.usage.input_tokens"]),
          outputTokens = toint(customDimensions["gen_ai.usage.output_tokens"]),
@@ -26,10 +30,13 @@ dependencies
          cacheWrite = toint(customDimensions["gen_ai.usage.cache_creation.input_tokens"]),
          reasoningTokens = toint(coalesce(customDimensions["gen_ai.usage.reasoning.output_tokens"], customDimensions["gen_ai.usage.reasoning_tokens"])),
          convId = tostring(customDimensions["gen_ai.conversation.id"]),
-         rawMessageText = tostring(customDimensions["gen_ai.output.messages"])
+         rawMessageText = extract(@"(\\[TRACE_META\\][^""\\\\]*)", 1, strcat(
+             tostring(customDimensions["gen_ai.input.messages"]), " ",
+             tostring(customDimensions["gen_ai.system_instructions"]), " ",
+             tostring(customDimensions["gen_ai.output.messages"])))
 | project timestamp, operation_Id, operation_ParentId, convId, model, inputTokens, outputTokens, cacheRead, cacheWrite, reasoningTokens, rawMessageText
 // Oldest-first: normalize.ts derives turn_index from row position within a
-// conversation, and refit.py assumes turn_index 0 is the true first call.
+// run, and refit.py assumes turn_index 0 is the true first call.
 | order by timestamp asc
 `;
 

@@ -97,7 +97,7 @@ describe("normalizeAppInsightsRows — run correlation", () => {
     expect(rows.every((r) => r.turn_index === 0)).toBe(true);
   });
 
-  it("falls back to operation_Id when convId is the empty string", () => {
+  it("keys runs on operation_Id (one agent invocation)", () => {
     const rows = normalizeAppInsightsRows([
       aiRow({ operation_Id: "op-1" }),
       aiRow({ operation_Id: "op-1" }),
@@ -106,18 +106,28 @@ describe("normalizeAppInsightsRows — run correlation", () => {
     expect(rows.map((r) => r.turn_index)).toEqual([0, 1]);
   });
 
-  it("prefers convId over operation_Id when both are present", () => {
-    const [row] = normalizeAppInsightsRows([aiRow({ convId: "c1", operation_Id: "op-1" })]);
-    expect(row.run_id).toBe("c1");
+  it("prefers operation_Id over convId, which spans a whole chat session", () => {
+    const rows = normalizeAppInsightsRows([
+      aiRow({ convId: "session-1", operation_Id: "op-1" }),
+      aiRow({ convId: "session-1", operation_Id: "op-2" }),
+    ]);
+    expect(rows.map((r) => r.run_id)).toEqual(["op-1", "op-2"]);
+    expect(rows.map((r) => r.parent_run_id)).toEqual(["session-1", "session-1"]);
   });
 
-  it("numbers turns per conversation in arrival order, independently", () => {
+  it("falls back to convId when operation_Id is the empty string", () => {
+    const [row] = normalizeAppInsightsRows([aiRow({ convId: "c1" })]);
+    expect(row.run_id).toBe("c1");
+    expect(row.parent_run_id).toBeNull();
+  });
+
+  it("numbers turns per run in arrival order, independently", () => {
     const rows = normalizeAppInsightsRows([
-      aiRow({ convId: "a" }),
-      aiRow({ convId: "b" }),
-      aiRow({ convId: "a" }),
-      aiRow({ convId: "a" }),
-      aiRow({ convId: "b" }),
+      aiRow({ operation_Id: "a" }),
+      aiRow({ operation_Id: "b" }),
+      aiRow({ operation_Id: "a" }),
+      aiRow({ operation_Id: "a" }),
+      aiRow({ operation_Id: "b" }),
     ]);
     expect(rows.map((r) => [r.run_id, r.turn_index])).toEqual([
       ["a", 0],
@@ -128,16 +138,9 @@ describe("normalizeAppInsightsRows — run correlation", () => {
     ]);
   });
 
-  it("leaves parent_run_id null for an empty operation_ParentId", () => {
-    const [row] = normalizeAppInsightsRows([aiRow({ convId: "c1" })]);
+  it("leaves parent_run_id null when there is no conversation id", () => {
+    const [row] = normalizeAppInsightsRows([aiRow({ operation_Id: "op-1" })]);
     expect(row.parent_run_id).toBeNull();
-  });
-
-  it("carries operation_ParentId through when it is populated", () => {
-    const [row] = normalizeAppInsightsRows([
-      aiRow({ convId: "c1", operation_ParentId: "parent-9" }),
-    ]);
-    expect(row.parent_run_id).toBe("parent-9");
   });
 });
 
@@ -167,6 +170,18 @@ describe("normalizeAppInsightsRows — archetype tagging", () => {
       }),
     ]);
     expect(row.archetype).toBe("billing");
+  });
+
+  it("applies a marker found on a later turn to the whole run", () => {
+    const rows = normalizeAppInsightsRows([
+      aiRow({ operation_Id: "op-1" }),
+      aiRow({ operation_Id: "op-2" }),
+      aiRow({
+        operation_Id: "op-1",
+        rawMessageText: "[TRACE_META] work_item_id=42 project=mow2 agent=backend-reviewer run_attempt=1",
+      }),
+    ]);
+    expect(rows.map((r) => r.archetype)).toEqual(["mow2", null, "mow2"]);
   });
 
   it("leaves the archetype null rather than fabricating one when untagged", () => {

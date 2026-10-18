@@ -104,14 +104,31 @@ export function normalizeAppInsightsRows(rows: Array<Record<string, unknown>>): 
   // correct if callers guarantee ascending arrival order AND never re-sort
   // in between. Assigning an explicit index removes that hidden dependency.
   const turnCounters = new Map<string, number>();
+  const num = (v: unknown): number | null => (v === undefined || v === null || v === "" ? null : Number(v));
+  // KQL `tostring()` of an ABSENT dynamic key returns the empty string,
+  // never null, so `""` means "not reported" everywhere in this row.
+  const str = (v: unknown): string | null =>
+    v === undefined || v === null || String(v) === "" ? null : String(v);
 
-  return rows.map((row) => {
-    const num = (v: unknown): number | null => (v === undefined || v === null || v === "" ? null : Number(v));
-    // KQL `tostring()` of an ABSENT dynamic key returns the empty string,
-    // never null, so `""` means "not reported" everywhere in this row.
-    const str = (v: unknown): string | null =>
-      v === undefined || v === null || String(v) === "" ? null : String(v);
-    const trace = extractTraceMeta(row.rawMessageText as string | undefined);
+  // Run = one agent invocation = one operation_Id. Live data showed
+  // gen_ai.conversation.id spanning an entire multi-day chat session (13 ids
+  // over 7,705 chat spans), which would calibrate turns_per_run to hundreds;
+  // it is kept as parent_run_id instead.
+  const runIds = rows.map((row) => str(row.operation_Id) ?? str(row.convId) ?? crypto.randomUUID());
+
+  // The [TRACE_META] marker is usually NOT on a run's first turn (24 of 222
+  // tagged runs in live data), and refit.py reads a run's archetype from its
+  // first row, so the first marker seen anywhere in a run applies to all of it.
+  const runTrace = new Map<string, ReturnType<typeof extractTraceMeta>>();
+  rows.forEach((row, i) => {
+    if (runTrace.has(runIds[i])) return;
+    const t = extractTraceMeta(row.rawMessageText as string | undefined);
+    if (t.project !== null) runTrace.set(runIds[i], t);
+  });
+
+  return rows.map((row, i) => {
+    const runId = runIds[i];
+    const trace = runTrace.get(runId) ?? extractTraceMeta(null);
 
     const inputTokens = num(row.inputTokens);
     const cacheRead = num(row.cacheRead);
@@ -139,16 +156,13 @@ export function normalizeAppInsightsRows(rows: Array<Record<string, unknown>>): 
     const outputBase =
       outputTotal !== null ? Math.max(outputTotal - (reasoning ?? 0), 0) : null;
 
-    // `??` alone never fires here: an absent convId arrives as "" (see `str`),
-    // which is not nullish, so every uncorrelated span would join one fake run
-    // id of "" and inflate turns_per_run without bound.
-    const runId = str(row.convId) ?? str(row.operation_Id) ?? crypto.randomUUID();
     const turnIndex = turnCounters.get(runId) ?? 0;
     turnCounters.set(runId, turnIndex + 1);
 
+    const convId = str(row.convId);
     return {
       run_id: runId,
-      parent_run_id: str(row.operation_ParentId),
+      parent_run_id: convId !== null && convId !== runId ? convId : null,
       archetype: trace.project,
       model_id: str(row.model),
       turn_index: turnIndex,
